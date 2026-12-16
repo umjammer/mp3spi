@@ -33,6 +33,7 @@ import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioInputStream;
 
 import javazoom.jl.decoder.Bitstream;
+import javazoom.jl.decoder.BitstreamErrors;
 import javazoom.jl.decoder.BitstreamException;
 import javazoom.jl.decoder.Decoder;
 import javazoom.jl.decoder.DecoderException;
@@ -54,6 +55,16 @@ import static java.lang.System.getLogger;
 public class DecodedMpegAudioInputStream extends TAsynchronousFilteredAudioInputStream implements PropertiesContainer, TagParseListener {
 
     private static final Logger logger = getLogger("org.tritonus.TraceAudioConverter");
+
+    /**
+     * System property: whether a stream may change between mono and stereo part way through.
+     * By default every frame whose channel mode differs from the first frame's is skipped; with
+     * {@code true} those frames are decoded too, into the first frame's channel count: stereo frames
+     * mixed down to mono, mono frames written to both channels.
+     *
+     * @see Bitstream#setChannelModeChangeAllowed(boolean)
+     */
+    public static final String CHANNEL_MODE_CHANGE = "mp3spi.channelModeChange";
     
     private InputStream m_encodedStream;
 
@@ -105,6 +116,7 @@ public class DecodedMpegAudioInputStream extends TAsynchronousFilteredAudioInput
         shoutlst = IcyListener.getInstance();
         shoutlst.reset();
         m_bitstream = new Bitstream(inputStream);
+        m_bitstream.setChannelModeChangeAllowed(Boolean.parseBoolean(System.getProperty(CHANNEL_MODE_CHANGE, "false")));
         m_decoder = new Decoder(null);
         m_equalizer = new Equalizer();
         m_equalizer_values = new float[32];
@@ -196,7 +208,13 @@ public class DecodedMpegAudioInputStream extends TAsynchronousFilteredAudioInput
             m_oBuffer.reset();
             if (m_header != null)
                 m_header = null;
-        } catch (BitstreamException | DecoderException e) {
+        } catch (BitstreamException e) {
+            logger.log(Level.ERROR, e.getMessage(), e);
+            if (e.getErrorCode() == BitstreamErrors.UNSUPPORTED_FREE_FORMAT) {
+                // nothing further can be decoded: end the stream rather than report every frame
+                getCircularBuffer().close();
+            }
+        } catch (DecoderException e) {
             logger.log(Level.ERROR, e.getMessage(), e);
         }
         logger.log(Level.TRACE, "execute() : end");
