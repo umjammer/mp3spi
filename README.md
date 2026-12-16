@@ -28,6 +28,9 @@ Both are in pure Java.
 
  * `mp3spi.weak` ... boolean: to skip controls, default `false`
  * `mp3spi.bufferSize` ... max buffer size for parsing mp3, default 20MiB
+ * `mp3spi.channelModeChange` ... boolean: decode a stream that changes between mono and stereo part way through, default `false`
+   * by default, frames whose channel mode differs from the first frame's are skipped
+   * when `true`, they are decoded into the first frame's channel count (stereo frames mixed down to mono, mono frames written to both channels)
 
 ### jvm args
 
